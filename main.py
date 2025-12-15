@@ -37,33 +37,49 @@ def main():
     if verbose:
         print('User prompt:', prompt)
 
-    response = client.models.generate_content(model='gemini-2.5-flash', \
-                                              contents=messages, \
-                                            config=types.GenerateContentConfig(
-                                                system_instruction=system_prompt,
-                                                tools=[available_functions]
-                                                ),\
-                                            )
-    
-    if response.usage_metadata is None:
-        raise RuntimeError('Failed to get response from Gemini')
+    for i in range(20):
+        response = client.models.generate_content(model='gemini-2.5-flash', \
+                                                contents=messages, \
+                                                config=types.GenerateContentConfig(
+                                                    system_instruction=system_prompt,
+                                                    tools=[available_functions]
+                                                    ),\
+                                                )
+        
+        if response.usage_metadata is None:
+            raise RuntimeError('Failed to get response from Gemini')
+        
+        if verbose:
+            print(f'Prompt tokens: {response.usage_metadata.prompt_token_count}')
+            print(f'Response tokens: {response.usage_metadata.candidates_token_count}')
+        
+        print('Response:')
+        print(response.text)
+        
+        if (response.function_calls is None or len(response.function_calls) == 0) and (response.text is None or response.text == ''):
+            break
 
-    if verbose:
-        print(f'Prompt tokens: {response.usage_metadata.prompt_token_count}')
-        print(f'Response tokens: {response.usage_metadata.candidates_token_count}')
-    print('Response:')
-    print(response.text)
+        for candidate in response.candidates:
+            messages.append(candidate.content)
 
-    fn_responses = []
+        # print("Messages:")
+        # print(messages)
+        
 
-    for fn_call in response.function_calls:
-         print(f"Calling function: {fn_call.name}({fn_call.args})")
-         function_call_result = call_function(fn_call)
-         if function_call_result.parts[0].function_response.response is None:
-             raise Exception(f'unexpected response from calling {fn_call.name}: {function_call_result}')
-         fn_responses.append(function_call_result.parts[0])
-         if verbose:
-             print(f"-> {function_call_result.parts[0].function_response.response}")
+        fn_responses = []
+
+        for fn_call in response.function_calls or []:
+            print(f"Calling function: {fn_call.name}({fn_call.args})")
+            function_call_result = call_function(fn_call)
+            if function_call_result.parts[0].function_response.response is None:
+                raise Exception(f'unexpected response from calling {fn_call.name}: {function_call_result}')
+            fn_responses.append(function_call_result.parts[0])
+            if verbose:
+                print(f"-> {function_call_result.parts[0].function_response.response}")
+
+        messages.append(types.Content(role="user", parts=fn_responses))
+
+                                       
 
 
 def call_function(function_call_part, verbose=False):
